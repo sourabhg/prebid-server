@@ -76,14 +76,12 @@ func (d *DeepintentAdapter) MakeRequests(request *openrtb2.BidRequest, reqInfo *
 func (d *DeepintentAdapter) MakeBids(internalRequest *openrtb2.BidRequest, externalRequest *adapters.RequestData, response *adapters.ResponseData) (*adapters.BidderResponse, []error) {
 	var errs []error
 
-	if response.StatusCode == http.StatusNoContent {
+	if adapters.IsResponseStatusCodeNoContent(response) {
 		return nil, nil
 	}
 
-	if response.StatusCode != http.StatusOK {
-		return nil, []error{&errortypes.BadServerResponse{
-			Message: fmt.Sprintf("Unexpected status code: %d. Run with request.debug = 1 for more info", response.StatusCode),
-		}}
+	if err := adapters.CheckResponseStatusCodeForErrors(response); err != nil {
+		return nil, []error{err}
 	}
 
 	var bidResp openrtb2.BidResponse
@@ -156,9 +154,26 @@ func validateImp(imp *openrtb2.Imp) error {
 	}
 
 	if imp.Banner != nil {
-		return buildImpBanner(imp)
+		if err := buildImpBanner(imp); err != nil {
+			return err
+		}
 	}
 
+	if imp.Video != nil {
+		if err := validateVideo(imp); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func validateVideo(imp *openrtb2.Imp) error {
+	if len(imp.Video.MIMEs) == 0 {
+		return &errortypes.BadInput{
+			Message: fmt.Sprintf("Video: missing required field mimes for ImpID=%s", imp.ID),
+		}
+	}
 	return nil
 }
 
